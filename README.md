@@ -46,7 +46,27 @@ To update, run `git pull` and then step 4 again, as administrator. Also do this 
 
 The service is called **Family Ledger** in the Windows Services app, where you can stop and start it. Its settings, including the port, are in `windows/family-ledger.xml`, and its logs are in `windows/logs`.
 
-To remove it, which keeps the data:
+### Shortcuts for the family
+
+When everyone shares one Windows user but has their own Chrome profile, give each person a desktop icon. In each profile:
+
+1. Open http://localhost:3080.
+2. In the ⋮ menu, choose **Cast, save and share → Install page as app**. The wording varies by Chrome version.
+3. Name it after the person, such as "Ledger - Anna". If no icon appears on the desktop, open `chrome://apps`, right-click the app and choose **Create shortcuts**.
+
+Each icon opens the app in its own window and in the right profile, with its own login.
+
+To make a shortcut by hand, use this as its target:
+
+```
+"C:\Program Files\Google\Chrome\Application\chrome.exe" --profile-directory="Profile 1" --app=http://localhost:3080
+```
+
+The profile's folder name is the last part of **Profile Path** on `chrome://version`, such as `Default` or `Profile 1`.
+
+### Remove the service
+
+This keeps the data:
 
 ```powershell
 Stop-Service family-ledger
