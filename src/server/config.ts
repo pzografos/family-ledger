@@ -1,28 +1,19 @@
 import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, isAbsolute, join } from 'node:path'
-import type { Config } from '../shared/types.ts'
 
-const isNameList = (value: unknown): value is string[] =>
-  Array.isArray(value) && value.length > 0 && value.every((v) => typeof v === 'string' && v.trim() !== '')
-
-/** Reads config.json, or config.example.json when the former doesn't exist. */
-export function loadConfig(root: string): Config & { databasePath: string } {
-  const own = join(root, 'config.json')
-  const path = existsSync(own) ? own : join(root, 'config.example.json')
-
-  let parsed
-  try {
-    // Some Windows editors start the file with a byte order mark, which JSON.parse rejects.
-    parsed = JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, ''))
-  } catch (e) {
-    throw new Error(`${path} is not valid JSON. Write Windows paths with forward slashes. ${(e as Error).message}`)
+/** Reads config.json, which is optional. */
+export function loadConfig(root: string): { databasePath: string } {
+  const path = join(root, 'config.json')
+  let database: unknown
+  if (existsSync(path)) {
+    try {
+      // Some Windows editors start the file with a byte order mark, which JSON.parse rejects.
+      database = JSON.parse(readFileSync(path, 'utf8').replace(/^\uFEFF/, '')).database
+    } catch (e) {
+      throw new Error(`${path} is not valid JSON. Write Windows paths with forward slashes. ${(e as Error).message}`)
+    }
   }
-
-  const { members, database } = parsed
-  if (!isNameList(members)) {
-    throw new Error(`${path}: "members" must be a non-empty list of names`)
-  }
-  return { members, databasePath: databasePath(root, process.env.LEDGER_DB ?? database) }
+  return { databasePath: databasePath(root, process.env.LEDGER_DB ?? database) }
 }
 
 function databasePath(root: string, configured: unknown): string {

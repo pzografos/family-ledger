@@ -2,11 +2,13 @@ import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { parseEuros } from '../shared/money.ts'
 import { PAYMENT_LABELS, PAYMENT_METHODS } from '../shared/types.ts'
-import type { Category, Config, Expense, ExpenseInput, PaymentMethod } from '../shared/types.ts'
+import type { Category, Expense, ExpenseInput, PaymentMethod, User } from '../shared/types.ts'
 import { isoDate } from './dates.ts'
 
 interface Props {
-  config: Config
+  /** Who is logged in */
+  user: User
+  users: User[]
   categories: Category[]
   editing: Expense | null
   onSave: (input: ExpenseInput) => Promise<void>
@@ -17,12 +19,12 @@ interface Props {
 const withCurrent = (names: string[], current?: string) =>
   current && !names.includes(current) ? [...names, current] : names
 
-export function ExpenseForm({ config, categories, editing, onSave, onCancel }: Props) {
+export function ExpenseForm({ user, users, categories, editing, onSave, onCancel }: Props) {
   const [date, setDate] = useState(editing?.date ?? isoDate(new Date()))
   const [amount, setAmount] = useState(editing ? (editing.amountCents / 100).toFixed(2) : '')
   const [category, setCategory] = useState(editing?.category ?? categories[0]?.name ?? '')
   const [subcategory, setSubcategory] = useState(editing?.subcategory ?? '')
-  const [paidBy, setPaidBy] = useState(editing?.paidBy ?? config.members[0]!)
+  const [paidBy, setPaidBy] = useState(editing?.paidBy ?? user.name)
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(editing?.paymentMethod ?? 'card')
   const [note, setNote] = useState(editing?.note ?? '')
   const [error, setError] = useState('')
@@ -105,7 +107,7 @@ export function ExpenseForm({ config, categories, editing, onSave, onCancel }: P
         <label>
           Paid by
           <select value={paidBy} onChange={(e) => setPaidBy(e.target.value)}>
-            {withCurrent(config.members, editing?.paidBy).map((m) => (
+            {withCurrent(users.map((u) => u.name), editing?.paidBy).map((m) => (
               <option key={m}>{m}</option>
             ))}
           </select>
