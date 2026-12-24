@@ -18,11 +18,11 @@ export function loadConfig(root: string): Config & { databasePath: string } {
     throw new Error(`${path} is not valid JSON. Write Windows paths with forward slashes. ${(e as Error).message}`)
   }
 
-  const { categories, members, database } = parsed
-  if (!isNameList(categories) || !isNameList(members)) {
-    throw new Error(`${path}: "categories" and "members" must be non-empty lists of names`)
+  const { members, database } = parsed
+  if (!isNameList(members)) {
+    throw new Error(`${path}: "members" must be a non-empty list of names`)
   }
-  return { categories, members, databasePath: databasePath(root, process.env.LEDGER_DB ?? database) }
+  return { members, databasePath: databasePath(root, process.env.LEDGER_DB ?? database) }
 }
 
 function databasePath(root: string, configured: unknown): string {

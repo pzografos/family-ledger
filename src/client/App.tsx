@@ -1,15 +1,18 @@
 import { useEffect, useState } from 'react'
 import { formatEuros } from '../shared/money.ts'
 import { GROUP_BY, PAYMENT_LABELS } from '../shared/types.ts'
-import type { Config, DateRange, Expense, ExpenseInput, GroupBy, SummaryRow } from '../shared/types.ts'
+import type { Category, Config, DateRange, Expense, ExpenseInput, GroupBy, SummaryRow } from '../shared/types.ts'
 import { api } from './api.ts'
+import { CategoryEditor } from './CategoryEditor.tsx'
 import { monthRange, yearRange } from './dates.ts'
 import { ExpenseForm } from './ExpenseForm.tsx'
 
-const GROUP_LABELS: Record<GroupBy, string> = { category: 'Category', person: 'Person', month: 'Month' }
+const GROUP_LABELS: Record<GroupBy, string> = { category: 'Category', subcategory: 'Subcategory', person: 'Person', month: 'Month' }
 
 export function App() {
   const [config, setConfig] = useState<Config | null>(null)
+  const [categories, setCategories] = useState<Category[] | null>(null)
+  const [editingCategories, setEditingCategories] = useState(false)
   const [range, setRange] = useState<DateRange>(() => monthRange(new Date()))
   const [groupBy, setGroupBy] = useState<GroupBy>('category')
   const [expenses, setExpenses] = useState<Expense[]>([])
@@ -20,8 +23,10 @@ export function App() {
 
   const reload = () => setVersion((v) => v + 1)
 
+  const loadCategories = () => api.categories().then(setCategories)
+
   useEffect(() => {
-    api.config().then(setConfig, (e: Error) => setError(e.message))
+    Promise.all([api.config().then(setConfig), loadCategories()]).catch((e: Error) => setError(e.message))
   }, [])
 
   useEffect(() => {
@@ -61,18 +66,34 @@ export function App() {
     }
   }
 
+  if (editingCategories && categories) {
+    return (
+      <main>
+        <header className="top">
+          <h1>Categories</h1>
+          <button onClick={() => { setEditingCategories(false); reload() }}>Back to expenses</button>
+        </header>
+        <CategoryEditor categories={categories} onChanged={loadCategories} />
+      </main>
+    )
+  }
+
   const total = summary.reduce((sum, row) => sum + row.totalCents, 0)
   const now = new Date()
 
   return (
     <main>
-      <h1>Family Ledger</h1>
+      <header className="top">
+        <h1>Family Ledger</h1>
+        <button onClick={() => { setEditing(null); setEditingCategories(true) }}>Edit categories</button>
+      </header>
       {error && <p className="error" role="alert">{error}</p>}
 
-      {config && (
+      {config && categories && (
         <ExpenseForm
           key={editing?.id ?? 'new'}
           config={config}
+          categories={categories}
           editing={editing}
           onSave={save}
           onCancel={() => setEditing(null)}
@@ -131,7 +152,7 @@ export function App() {
           <table>
             <thead>
               <tr>
-                <th>Date</th><th>Category</th><th>Paid by</th><th>Payment</th><th>Note</th><th className="num">Amount</th>
+                <th>Date</th><th>Category</th><th>Subcategory</th><th>Paid by</th><th>Payment</th><th>Note</th><th className="num">Amount</th>
                 <th><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
@@ -140,6 +161,7 @@ export function App() {
                 <tr key={expense.id} className={editing?.id === expense.id ? 'editing' : undefined}>
                   <td className="nowrap">{expense.date}</td>
                   <td>{expense.category}</td>
+                  <td>{expense.subcategory}</td>
                   <td>{expense.paidBy}</td>
                   <td>{PAYMENT_LABELS[expense.paymentMethod]}</td>
                   <td className="note">{expense.note}</td>

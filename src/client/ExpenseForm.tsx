@@ -2,30 +2,40 @@ import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { parseEuros } from '../shared/money.ts'
 import { PAYMENT_LABELS, PAYMENT_METHODS } from '../shared/types.ts'
-import type { Config, Expense, ExpenseInput, PaymentMethod } from '../shared/types.ts'
+import type { Category, Config, Expense, ExpenseInput, PaymentMethod } from '../shared/types.ts'
 import { isoDate } from './dates.ts'
 
 interface Props {
   config: Config
+  categories: Category[]
   editing: Expense | null
   onSave: (input: ExpenseInput) => Promise<void>
   onCancel: () => void
 }
 
-/** Keeps a name selectable when it was removed from the config after being used. */
+/** Keeps a name selectable when it was removed after being used. */
 const withCurrent = (names: string[], current?: string) =>
   current && !names.includes(current) ? [...names, current] : names
 
-export function ExpenseForm({ config, editing, onSave, onCancel }: Props) {
+export function ExpenseForm({ config, categories, editing, onSave, onCancel }: Props) {
   const [date, setDate] = useState(editing?.date ?? isoDate(new Date()))
   const [amount, setAmount] = useState(editing ? (editing.amountCents / 100).toFixed(2) : '')
-  const [category, setCategory] = useState(editing?.category ?? config.categories[0]!)
+  const [category, setCategory] = useState(editing?.category ?? categories[0]?.name ?? '')
+  const [subcategory, setSubcategory] = useState(editing?.subcategory ?? '')
   const [paidBy, setPaidBy] = useState(editing?.paidBy ?? config.members[0]!)
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(editing?.paymentMethod ?? 'card')
   const [note, setNote] = useState(editing?.note ?? '')
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const amountInput = useRef<HTMLInputElement>(null)
+
+  const inOriginalCategory = editing?.category === category
+  const subcategories = withCurrent(
+    categories.find((c) => c.name === category)?.subcategories.map((s) => s.name) ?? [],
+    inOriginalCategory ? editing.subcategory : undefined,
+  )
+  // An expense logged before its category had subcategories may stay without one.
+  const mayBeBlank = inOriginalCategory && editing.subcategory === ''
 
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -38,7 +48,7 @@ export function ExpenseForm({ config, editing, onSave, onCancel }: Props) {
     setError('')
     setSaving(true)
     try {
-      await onSave({ date, amountCents, category, paidBy, paymentMethod, note: note.trim() })
+      await onSave({ date, amountCents, category, subcategory, paidBy, paymentMethod, note: note.trim() })
       // The other fields stay, which helps when entering several in a row.
       setAmount('')
       setNote('')
@@ -72,9 +82,23 @@ export function ExpenseForm({ config, editing, onSave, onCancel }: Props) {
         </label>
         <label>
           Category
-          <select value={category} onChange={(e) => setCategory(e.target.value)}>
-            {withCurrent(config.categories, editing?.category).map((c) => (
+          <select value={category} onChange={(e) => { setCategory(e.target.value); setSubcategory('') }} required>
+            {withCurrent(categories.map((c) => c.name), editing?.category).map((c) => (
               <option key={c}>{c}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Subcategory
+          <select
+            value={subcategory}
+            onChange={(e) => setSubcategory(e.target.value)}
+            disabled={subcategories.length === 0}
+            required={!mayBeBlank}
+          >
+            <option value="">{subcategories.length === 0 || mayBeBlank ? 'None' : 'Choose…'}</option>
+            {subcategories.map((s) => (
+              <option key={s}>{s}</option>
             ))}
           </select>
         </label>
