@@ -3,3 +3,5 @@ dist/
 data/
 config.json
 *.log
+windows/family-ledger.exe
+windows/logs/

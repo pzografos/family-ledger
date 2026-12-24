@@ -19,6 +19,40 @@ Click **Edit categories** in the app to add, rename or delete categories and sub
 
 The login is basic: every user can see and change everything, including other users' passwords. The app only accepts connections from the computer it runs on. Restarting it logs everyone out.
 
+## Run as a Windows service
+
+This starts the app with the computer, before anyone logs in, at http://localhost:3080.
+
+1. Install Git and Node 22.18 or newer, for all users.
+2. In PowerShell **as administrator**:
+
+   ```powershell
+   npm.cmd install -g pnpm
+   git clone https://github.com/pzografos/family-ledger.git C:\FamilyLedger
+   cd C:\FamilyLedger
+   ```
+
+   Keep the app outside `C:\Users`, where the service can't read it.
+3. Create `config.json` with the database path, as described under [Data](#data). Give the database a folder of its own, because the service gets write access to that whole folder. In OneDrive, mark the folder **Always keep on this device**.
+4. Build, install and start the service:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File windows\deploy.ps1
+   ```
+
+   The script downloads [WinSW](https://github.com/winsw/winsw), which runs the app as a service.
+
+To update, run `git pull` and then step 4 again, as administrator. Also do this after changing the database path.
+
+The service is called **Family Ledger** in the Windows Services app, where you can stop and start it. Its settings, including the port, are in `windows/family-ledger.xml`, and its logs are in `windows/logs`.
+
+To remove it, which keeps the data:
+
+```powershell
+Stop-Service family-ledger
+windows\family-ledger.exe uninstall
+```
+
 ## Data
 
 Everything is in one SQLite file. By default that is `data/ledger.db` in this folder. To keep it elsewhere, such as in a folder that is backed up to the cloud, create a `config.json` in this folder with its full path:
