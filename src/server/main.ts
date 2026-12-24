@@ -8,10 +8,10 @@ import { openLedger } from './db.ts'
 const root = join(import.meta.dirname, '../..')
 const port = Number(process.env.PORT ?? 3000)
 
-const { databasePath, ...config } = loadConfig(root)
+const { databasePath } = loadConfig(root)
 const isNew = !existsSync(databasePath)
 const ledger = openLedger(databasePath)
-const app = buildApp(ledger, config)
+const app = buildApp(ledger)
 
 const dist = join(root, 'dist')
 if (existsSync(dist)) app.register(fastifyStatic, { root: dist })

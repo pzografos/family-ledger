@@ -37,8 +37,16 @@ export interface Category extends Subcategory {
   subcategories: Subcategory[]
 }
 
-export interface Config {
-  members: string[]
+export interface User {
+  id: number
+  name: string
+}
+
+export interface Session {
+  /** Null when not logged in */
+  user: User | null
+  /** True until the first user is created */
+  needsSetup: boolean
 }
 
 /** Inclusive on both ends; a missing bound is open. */

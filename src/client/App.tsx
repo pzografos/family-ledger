@@ -1,18 +1,25 @@
 import { useEffect, useState } from 'react'
 import { formatEuros } from '../shared/money.ts'
 import { GROUP_BY, PAYMENT_LABELS } from '../shared/types.ts'
-import type { Category, Config, DateRange, Expense, ExpenseInput, GroupBy, SummaryRow } from '../shared/types.ts'
+import type { Category, DateRange, Expense, ExpenseInput, GroupBy, SummaryRow, User } from '../shared/types.ts'
 import { api } from './api.ts'
 import { CategoryEditor } from './CategoryEditor.tsx'
 import { monthRange, yearRange } from './dates.ts'
 import { ExpenseForm } from './ExpenseForm.tsx'
+import { UserEditor } from './UserEditor.tsx'
 
 const GROUP_LABELS: Record<GroupBy, string> = { category: 'Category', subcategory: 'Subcategory', person: 'Person', month: 'Month' }
 
-export function App() {
-  const [config, setConfig] = useState<Config | null>(null)
+interface Props {
+  /** Who is logged in */
+  user: User
+  onSessionChanged: () => Promise<void>
+}
+
+export function App({ user, onSessionChanged }: Props) {
+  const [users, setUsers] = useState<User[] | null>(null)
   const [categories, setCategories] = useState<Category[] | null>(null)
-  const [editingCategories, setEditingCategories] = useState(false)
+  const [page, setPage] = useState<'expenses' | 'categories' | 'users'>('expenses')
   const [range, setRange] = useState<DateRange>(() => monthRange(new Date()))
   const [groupBy, setGroupBy] = useState<GroupBy>('category')
   const [expenses, setExpenses] = useState<Expense[]>([])
@@ -25,8 +32,10 @@ export function App() {
 
   const loadCategories = () => api.categories().then(setCategories)
 
+  const loadUsers = () => api.users().then(setUsers)
+
   useEffect(() => {
-    Promise.all([api.config().then(setConfig), loadCategories()]).catch((e: Error) => setError(e.message))
+    Promise.all([loadUsers(), loadCategories()]).catch((e: Error) => setError(e.message))
   }, [])
 
   useEffect(() => {
@@ -66,14 +75,34 @@ export function App() {
     }
   }
 
-  if (editingCategories && categories) {
+  function open(next: typeof page) {
+    setEditing(null)
+    setPage(next)
+    reload()
+  }
+
+  async function logOut() {
+    try {
+      await api.logout()
+      await onSessionChanged()
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+
+  if (page !== 'expenses' && categories && users) {
     return (
       <main>
         <header className="top">
-          <h1>Categories</h1>
-          <button onClick={() => { setEditingCategories(false); reload() }}>Back to expenses</button>
+          <h1>{page === 'categories' ? 'Categories' : 'Users'}</h1>
+          <button onClick={() => open('expenses')}>Back to expenses</button>
         </header>
-        <CategoryEditor categories={categories} onChanged={loadCategories} />
+        {page === 'categories' ? (
+          <CategoryEditor categories={categories} onChanged={loadCategories} />
+        ) : (
+          // The session holds the current user's name, which may be the one that changed.
+          <UserEditor users={users} onChanged={async () => { await Promise.all([loadUsers(), onSessionChanged()]) }} />
+        )}
       </main>
     )
   }
@@ -85,14 +114,19 @@ export function App() {
     <main>
       <header className="top">
         <h1>Family Ledger</h1>
-        <button onClick={() => { setEditing(null); setEditingCategories(true) }}>Edit categories</button>
+        <div className="actions">
+          <button onClick={() => open('categories')}>Edit categories</button>
+          <button onClick={() => open('users')}>Edit users</button>
+          <button onClick={logOut}>Log out {user.name}</button>
+        </div>
       </header>
       {error && <p className="error" role="alert">{error}</p>}
 
-      {config && categories && (
+      {users && categories && (
         <ExpenseForm
           key={editing?.id ?? 'new'}
-          config={config}
+          user={user}
+          users={users}
           categories={categories}
           editing={editing}
           onSave={save}

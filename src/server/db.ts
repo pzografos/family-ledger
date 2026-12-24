@@ -1,5 +1,6 @@
 import Database from 'better-sqlite3'
-import type { Category, DateRange, Expense, ExpenseInput, GroupBy, SummaryRow } from '../shared/types.ts'
+import type { Category, DateRange, Expense, ExpenseInput, GroupBy, SummaryRow, User } from '../shared/types.ts'
+import { hashPassword, passwordMatches } from './password.ts'
 
 const COLUMNS = 'id, date, amount_cents AS amountCents, category, subcategory, paid_by AS paidBy, payment_method AS paymentMethod, note'
 const IN_RANGE = '(@from IS NULL OR date >= @from) AND (@to IS NULL OR date <= @to)'
@@ -24,11 +25,19 @@ export function openLedger(path: string) {
     throw new Error(`${path} is from an older version without subcategories. Move or rename it to start a new ledger.`)
   }
   if (columns.length === 0) db.transaction(createTables)(db)
+  // Separate, so that ledgers from before there were users get the table too.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS users (
+      id       INTEGER PRIMARY KEY,
+      name     TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      password TEXT NOT NULL
+    )
+  `)
   return ledgerOn(db)
 }
 
 function createTables(db: Database.Database) {
-  // Expenses store names as plain text, not references, so deleting a category never affects them.
+  // Expenses store names as plain text, not references, so deleting a category or user never affects them.
   db.exec(`
     CREATE TABLE expenses (
       id           INTEGER PRIMARY KEY,
@@ -144,6 +153,34 @@ function ledgerOn(db: Database.Database) {
     }),
 
     removeSubcategory: (id: number) => db.prepare('DELETE FROM subcategories WHERE id = ?').run(id).changes > 0,
+
+    users: () => (db.prepare('SELECT id, name FROM users').all() as User[]).sort(byName),
+
+    addUser: (name: string, password: string) => {
+      db.prepare('INSERT INTO users (name, password) VALUES (?, ?)').run(name, hashPassword(password))
+    },
+
+    /** Returns the user when the name and password are right. */
+    checkLogin(name: string, password: string): User | null {
+      const row = db.prepare('SELECT id, name, password FROM users WHERE name = ?').get(name) as
+        | (User & { password: string })
+        | undefined
+      return row && passwordMatches(password, row.password) ? { id: row.id, name: row.name } : null
+    },
+
+    /** Also renames the user on the expenses they paid. */
+    renameUser: db.transaction((id: number, name: string): boolean => {
+      const old = db.prepare('SELECT name FROM users WHERE id = ?').pluck().get(id)
+      if (old === undefined) return false
+      db.prepare('UPDATE users SET name = ? WHERE id = ?').run(name, id)
+      db.prepare('UPDATE expenses SET paid_by = ? WHERE paid_by = ?').run(name, old)
+      return true
+    }),
+
+    setPassword: (id: number, password: string) =>
+      db.prepare('UPDATE users SET password = ? WHERE id = ?').run(hashPassword(password), id).changes > 0,
+
+    removeUser: (id: number) => db.prepare('DELETE FROM users WHERE id = ?').run(id).changes > 0,
 
     close: () => db.close(),
   }

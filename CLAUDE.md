@@ -13,17 +13,20 @@ Keep it really basic: log expenses, plus one or two flexible summaries. Refactor
 ## Data
 
 - Amounts are whole euro cents everywhere except input and display. Convert with `src/shared/money.ts`.
-- Categories, subcategories and members are stored as text on each expense, not as references, so expenses survive any change to those lists.
+- Categories, subcategories and user names are stored as text on each expense, not as references, so expenses survive any change to those lists.
 - Categories and subcategories are edited in the app. Renaming one updates the expenses that use it; deleting one doesn't touch them.
 - A subcategory is required when the category has any. Expenses logged before that may stay without one.
-- Members are in `config.json`. Renaming one there doesn't change old expenses.
+- Users are edited in the app and fill the "Paid by" list. Renaming and deleting them works as for categories.
+- `config.json` is optional and only holds the database path.
 - There are no migrations; a database from before subcategories is refused at startup. Before changing the schema, ask what should happen to existing expenses.
 - The real database lives outside the project, in a folder backed up to the cloud. Never commit it or `config.json`. Tests must not touch it.
 - A missing database folder is an error on purpose: creating it could hide a typo behind a new, empty ledger.
 
 ## Security
 
-There is no login. That is only safe because the server listens on 127.0.0.1 and rejects other host names. Don't loosen either without adding a login.
+The login is deliberately basic: all users have the same rights, sessions are kept in memory, and there is no limit on login attempts. That is only safe because the server listens on 127.0.0.1 and rejects other host names. Don't loosen either without a stronger login.
+
+Passwords are stored hashed, because the database is synced to the cloud.
 
 ## Environment
 

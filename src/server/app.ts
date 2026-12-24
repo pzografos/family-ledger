@@ -1,8 +1,9 @@
+import { randomUUID } from 'node:crypto'
 import Fastify from 'fastify'
-import type { FastifyReply } from 'fastify'
+import type { FastifyReply, FastifyRequest } from 'fastify'
 import { MAX_CENTS } from '../shared/money.ts'
 import { GROUP_BY, PAYMENT_METHODS } from '../shared/types.ts'
-import type { Config, DateRange, Expense, ExpenseInput, GroupBy } from '../shared/types.ts'
+import type { DateRange, Expense, ExpenseInput, GroupBy, Session, User } from '../shared/types.ts'
 import type { Ledger } from './db.ts'
 
 const date = { type: 'string', format: 'date' }
@@ -27,18 +28,35 @@ const body = {
   },
 }
 
+// No spaces around the name.
+const name = { type: 'string', maxLength: 100, pattern: '^\\S(.*\\S)?$' }
+const password = { type: 'string', minLength: 1, maxLength: 200 }
 const nameBody = {
   type: 'object',
   required: ['name'],
   additionalProperties: false,
-  // No spaces around the name.
-  properties: { name: { type: 'string', maxLength: 100, pattern: '^\\S(.*\\S)?$' } },
+  properties: { name },
+}
+const passwordBody = {
+  type: 'object',
+  required: ['password'],
+  additionalProperties: false,
+  properties: { password },
+}
+const loginBody = {
+  type: 'object',
+  required: ['name', 'password'],
+  additionalProperties: false,
+  properties: { name, password },
 }
 
-export function buildApp(ledger: Ledger, config: Config) {
+const COOKIE = 'ledger_session'
+const COOKIE_OPTIONS = 'Path=/; HttpOnly; SameSite=Strict'
+
+export function buildApp(ledger: Ledger) {
   const app = Fastify()
 
-  // There is no login, so refuse other host names: this stops a malicious
+  // The login is basic, so also refuse other host names: this stops a malicious
   // website from reaching the app through DNS rebinding.
   app.addHook('onRequest', async (request, reply) => {
     if (!['localhost', '127.0.0.1'].includes(request.hostname)) {
@@ -46,10 +64,52 @@ export function buildApp(ledger: Ledger, config: Config) {
     }
   })
 
+  /** Session token to user id. Kept in memory, so restarting the app logs everyone out. */
+  const sessions = new Map<string, number>()
+
+  const sessionToken = (request: FastifyRequest) =>
+    request.headers.cookie?.match(new RegExp(`(?:^|; )${COOKIE}=([^;]*)`))?.[1] ?? ''
+
+  function currentUser(request: FastifyRequest): User | null {
+    const id = sessions.get(sessionToken(request))
+    return ledger.users().find((u) => u.id === id) ?? null
+  }
+
+  app.addHook('onRequest', async (request, reply) => {
+    // The matched route, not the raw URL, which can be written in several ways.
+    const { url } = request.routeOptions
+    if (!url?.startsWith('/api/') || url === '/api/session') return
+    // The first user is created before anyone can log in.
+    if (url === '/api/users' && request.method === 'POST' && ledger.users().length === 0) return
+    if (!currentUser(request)) return reply.code(401).send({ message: 'Log in first' })
+  })
+
+  app.get('/api/session', async (request): Promise<Session> => ({
+    user: currentUser(request),
+    needsSetup: ledger.users().length === 0,
+  }))
+
+  app.post<{ Body: { name: string; password: string } }>(
+    '/api/session',
+    { schema: { body: loginBody } },
+    async (request, reply) => {
+      const user = ledger.checkLogin(request.body.name, request.body.password)
+      if (!user) return reply.code(401).send({ message: 'Wrong name or password' })
+      const token = randomUUID()
+      sessions.set(token, user.id)
+      return reply.header('Set-Cookie', `${COOKIE}=${token}; ${COOKIE_OPTIONS}`).code(204).send()
+    },
+  )
+
+  app.delete('/api/session', async (request, reply) => {
+    sessions.delete(sessionToken(request))
+    return reply.header('Set-Cookie', `${COOKIE}=; Max-Age=0; ${COOKIE_OPTIONS}`).code(204).send()
+  })
+
   /** Names since removed stay valid on the expenses that already use them. */
   function invalidName(input: ExpenseInput, current?: Expense): string | null {
-    if (!config.members.includes(input.paidBy) && input.paidBy !== current?.paidBy) {
-      return `Unknown family member: ${input.paidBy}`
+    if (input.paidBy !== current?.paidBy && !ledger.users().some((u) => u.name === input.paidBy)) {
+      return `Unknown user: ${input.paidBy}`
     }
     if (input.category === current?.category && input.subcategory === current.subcategory) return null
 
@@ -69,8 +129,6 @@ export function buildApp(ledger: Ledger, config: Config) {
     }
     return reply.send(error)
   })
-
-  app.get('/api/config', async () => config)
 
   app.get<{ Querystring: DateRange }>(
     '/api/expenses',
@@ -122,7 +180,7 @@ export function buildApp(ledger: Ledger, config: Config) {
   type ById = { Params: { id: number } }
   type NameById = ById & { Body: { name: string } }
   const done = (reply: FastifyReply, found: boolean) =>
-    found ? reply.code(204).send() : reply.code(404).send({ message: 'Category not found' })
+    found ? reply.code(204).send() : reply.code(404).send({ message: 'Not found' })
 
   app.get('/api/categories', async () => ledger.categories())
 
@@ -148,6 +206,32 @@ export function buildApp(ledger: Ledger, config: Config) {
   app.delete<ById>('/api/subcategories/:id', { schema: { params } }, async (request, reply) =>
     done(reply, ledger.removeSubcategory(request.params.id)),
   )
+
+  app.get('/api/users', async () => ledger.users())
+
+  app.post<{ Body: { name: string; password: string } }>(
+    '/api/users',
+    { schema: { body: loginBody } },
+    async (request, reply) => {
+      ledger.addUser(request.body.name, request.body.password)
+      return done(reply, true)
+    },
+  )
+  app.put<NameById>('/api/users/:id', { schema: { params, body: nameBody } }, async (request, reply) =>
+    done(reply, ledger.renameUser(request.params.id, request.body.name)),
+  )
+  app.put<ById & { Body: { password: string } }>(
+    '/api/users/:id/password',
+    { schema: { params, body: passwordBody } },
+    async (request, reply) => done(reply, ledger.setPassword(request.params.id, request.body.password)),
+  )
+  app.delete<ById>('/api/users/:id', { schema: { params } }, async (request, reply) => {
+    // This also means there is always someone left who can log in.
+    if (currentUser(request)?.id === request.params.id) {
+      return reply.code(400).send({ message: "You can't delete yourself" })
+    }
+    return done(reply, ledger.removeUser(request.params.id))
+  })
 
   return app
 }
