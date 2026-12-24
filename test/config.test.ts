@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { loadConfig } from '../src/server/config.ts'
 
-const names = { categories: ['Food'], members: ['Ann'] }
+const names = { members: ['Ann'] }
 let root: string
 
 beforeEach(() => {

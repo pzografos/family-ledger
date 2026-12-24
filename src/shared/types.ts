@@ -8,6 +8,8 @@ export interface ExpenseInput {
   /** Euro cents, so sums are exact */
   amountCents: number
   category: string
+  /** Empty when the category has no subcategories */
+  subcategory: string
   paidBy: string
   paymentMethod: PaymentMethod
   note: string
@@ -17,7 +19,7 @@ export interface Expense extends ExpenseInput {
   id: number
 }
 
-export const GROUP_BY = ['category', 'person', 'month'] as const
+export const GROUP_BY = ['category', 'subcategory', 'person', 'month'] as const
 export type GroupBy = (typeof GROUP_BY)[number]
 
 export interface SummaryRow {
@@ -26,8 +28,16 @@ export interface SummaryRow {
   count: number
 }
 
+export interface Subcategory {
+  id: number
+  name: string
+}
+
+export interface Category extends Subcategory {
+  subcategories: Subcategory[]
+}
+
 export interface Config {
-  categories: string[]
   members: string[]
 }
 

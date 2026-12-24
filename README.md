@@ -2,7 +2,7 @@
 
 Personal project to help track family expenses.
 
-A small web app that runs on your own computer. Log expenses in EUR and see totals by category, person or month for any date range.
+A small web app that runs on your own computer. Log expenses in EUR and see totals by category, subcategory, person or month for any date range.
 
 ## Run
 
@@ -10,11 +10,13 @@ Needs Node 22.18 or newer, and pnpm.
 
 ```sh
 pnpm install
-cp config.example.json config.json   # "copy" in the Windows Command Prompt; then edit the categories and family members
+cp config.example.json config.json   # "copy" in the Windows Command Prompt; then edit the family members
 pnpm start                           # http://localhost:3000
 ```
 
-Restart after changing `config.json`. Removing a name from it leaves existing expenses untouched.
+Restart after changing `config.json`. Removing a family member from it leaves existing expenses untouched.
+
+Click **Edit categories** in the app to add, rename or delete categories and subcategories. Renaming also updates the expenses that use the name. Deleting leaves them untouched. A new ledger starts with a basic list of categories.
 
 There is no login. The app only accepts connections from the computer it runs on.
 
@@ -25,7 +27,6 @@ Everything is in one SQLite file. By default that is `data/ledger.db` in this fo
 ```json
 {
   "database": "C:/Users/you/OneDrive/Ledger/ledger.db",
-  "categories": ["Groceries", "Other"],
   "members": ["Ann", "Bob"]
 }
 ```

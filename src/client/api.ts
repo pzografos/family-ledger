@@ -1,4 +1,4 @@
-import type { Config, DateRange, Expense, ExpenseInput, GroupBy, SummaryRow } from '../shared/types.ts'
+import type { Category, Config, DateRange, Expense, ExpenseInput, GroupBy, SummaryRow } from '../shared/types.ts'
 
 async function request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   const response = await fetch(`/api${path}`, {
@@ -30,4 +30,12 @@ export const api = {
   add: (input: ExpenseInput) => request<Expense>('/expenses', 'POST', input),
   update: (id: number, input: ExpenseInput) => request<Expense>(`/expenses/${id}`, 'PUT', input),
   remove: (id: number) => request<void>(`/expenses/${id}`, 'DELETE'),
+  categories: () => request<Category[]>('/categories'),
+  addCategory: (name: string) => request<void>('/categories', 'POST', { name }),
+  renameCategory: (id: number, name: string) => request<void>(`/categories/${id}`, 'PUT', { name }),
+  removeCategory: (id: number) => request<void>(`/categories/${id}`, 'DELETE'),
+  addSubcategory: (categoryId: number, name: string) =>
+    request<void>(`/categories/${categoryId}/subcategories`, 'POST', { name }),
+  renameSubcategory: (id: number, name: string) => request<void>(`/subcategories/${id}`, 'PUT', { name }),
+  removeSubcategory: (id: number) => request<void>(`/subcategories/${id}`, 'DELETE'),
 }
