@@ -79,6 +79,14 @@ export function ExpenseForm({ user, users, categories, editing, onSave, onCancel
           />
         </label>
         <label>
+          Payment
+          <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}>
+            {PAYMENT_METHODS.map((m) => (
+              <option key={m} value={m}>{PAYMENT_LABELS[m]}</option>
+            ))}
+          </select>
+        </label>
+        <label>
           Date
           <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
         </label>
@@ -109,14 +117,6 @@ export function ExpenseForm({ user, users, categories, editing, onSave, onCancel
           <select value={paidBy} onChange={(e) => setPaidBy(e.target.value)}>
             {withCurrent(users.map((u) => u.name), editing?.paidBy).map((m) => (
               <option key={m}>{m}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Payment
-          <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}>
-            {PAYMENT_METHODS.map((m) => (
-              <option key={m} value={m}>{PAYMENT_LABELS[m]}</option>
             ))}
           </select>
         </label>
