@@ -15,7 +15,8 @@ $logs = Join-Path $PSScriptRoot 'logs'
 
 # PowerShell doesn't stop by itself when a program fails.
 function Invoke-Program {
-  $program, $rest = $args
+  # [array] matters: a single argument would otherwise be a string, which @rest splits into characters.
+  $program, [array]$rest = $args
   & $program @rest
   if ($LASTEXITCODE -ne 0) { throw "$program failed with exit code $LASTEXITCODE" }
 }
